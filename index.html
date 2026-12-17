@@ -4,6 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Check-in Academia — Ectomorfo</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0D1117">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Treino">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
@@ -532,6 +538,7 @@
   <div class="prog-wrap">
     <div class="prog-bar"><div class="prog-fill" id="progFill"></div></div>
     <div class="prog-txt" id="progTxt">0 / 0</div>
+    <button class="btn-sm" onclick="newSession()">Novo treino</button>
   </div>
 
   <!-- Lista de exercícios -->
@@ -558,8 +565,8 @@ const WORKOUTS = [
     short: "SUP A",
     sub: "Força",
     items: [
-      { slug: "supino_reto", muscle: "PEITO / TRÍCEPS", name: "Supino Reto (barra ou halteres)", sets: "3x 6-10", rest: 150, desc: "Deitado no banco reto, empurre o peso do meio do peito para cima controlando a descida." },
-      { slug: "remada_curvada", muscle: "COSTAS / BÍCEPS", name: "Remada Curvada (barra ou halteres)", sets: "3x 8-12", rest: 120, desc: "Tronco inclinado e costas retas, puxe o peso em direção ao umbigo fechando as escápulas." },
+      { slug: "supino_reto", ext: "gif", muscle: "PEITO / TRÍCEPS", name: "Supino Reto (barra ou halteres)", sets: "3x 6-10", rest: 150, desc: "Deitado no banco reto, empurre o peso do meio do peito para cima controlando a descida." },
+      { slug: "remada_curvada", ext: "gif", muscle: "COSTAS / BÍCEPS", name: "Remada Curvada (barra ou halteres)", sets: "3x 8-12", rest: 120, desc: "Tronco inclinado e costas retas, puxe o peso em direção ao umbigo fechando as escápulas." },
       { slug: "desenvolvimento_halteres", muscle: "OMBRO ANTERIOR / LATERAL", name: "Desenvolvimento com Halteres", sets: "2x 8-12", rest: 120, desc: "Sentado no banco, empurre os halteres da altura dos ombros para cima da cabeça." },
       { slug: "puxada_alta", muscle: "DORSAL / COSTAS", name: "Puxada Alta (polia)", sets: "2x 8-12", rest: 90, desc: "Sentado na polia, puxe a barra de cima até a parte alta do peito estufando o tronco." },
       { slug: "triceps_polia", muscle: "TRÍCEPS", name: "Tríceps na Polia (corda ou barra)", sets: "2x 10-15", rest: 75, desc: "Cotovelos colados ao lado do corpo, estique o antebraço para baixo até travar." },
@@ -633,6 +640,12 @@ function escapeAttr(str) {
   return String(str || "").replace(/"/g, "&quot;");
 }
 
+// Imagens ficam em gifs/<slug>.webp. Para usar um GIF próprio, coloque
+// gifs/<slug>.gif no repositório e adicione ext: "gif" no exercício.
+function mediaPath(ex) {
+  return `gifs/${ex.slug}.${ex.ext || "webp"}`;
+}
+
 function renderChapters() {
   const nav = document.getElementById("chapters");
   nav.innerHTML = WORKOUTS.map((w, idx) =>
@@ -662,13 +675,11 @@ function handleLocalPreview(input, key) {
 function renderList() {
   const w = WORKOUTS[curIdx];
   const list = document.getElementById("exList");
-  let doneCount = 0;
 
   list.innerHTML = w.items.map((ex, i) => {
     const k = getKey(w.id, i);
     const s = state[k] || { done: false, load: "", reps: "" };
-    if (s.done) doneCount++;
-    const imgSrc = previewUrls[k] || `gifs/${ex.slug}.gif`;
+    const imgSrc = previewUrls[k] || mediaPath(ex);
 
     return `<article class="ex-card ${s.done ? "done" : ""}" id="card_${i}">
       <div class="ex-top">
@@ -680,7 +691,7 @@ function renderList() {
         <img id="img_${k}" src="${imgSrc}" alt="${ex.name}" onerror="this.parentElement.classList.add('is-fallback')">
         <div class="media-fallback">
           <span class="mf-muscle">${ex.muscle}</span>
-          <span class="mf-path">gifs/${ex.slug}.gif</span>
+          <span class="mf-path">${mediaPath(ex)}</span>
           <label class="btn-upload">
             + Testar GIF/Imagem local
             <input type="file" accept="image/*" onchange="handleLocalPreview(this, '${k}')">
@@ -709,6 +720,12 @@ function renderList() {
     </article>`;
   }).join("");
 
+  renderProgress();
+}
+
+function renderProgress() {
+  const w = WORKOUTS[curIdx];
+  const doneCount = w.items.filter((ex, i) => (state[getKey(w.id, i)] || {}).done).length;
   const pct = w.items.length ? (doneCount / w.items.length) * 100 : 0;
   document.getElementById("progFill").style.width = `${pct}%`;
   document.getElementById("progTxt").textContent = `${doneCount} / ${w.items.length}`;
@@ -725,7 +742,21 @@ function toggleDone(i) {
   state[k] = state[k] || { done: false, load: "", reps: "" };
   state[k].done = !state[k].done;
   saveState();
+  document.getElementById(`card_${i}`).classList.toggle("done", state[k].done);
+  renderProgress();
+}
+
+// Desmarca os exercícios e limpa as reps; mantém a carga como referência.
+function newSession() {
+  const w = WORKOUTS[curIdx];
+  w.items.forEach((ex, i) => {
+    const s = state[getKey(w.id, i)];
+    if (s) { s.done = false; s.reps = ""; }
+  });
+  saveState();
   renderList();
+  window.scrollTo(0, 0);
+  showToast("Treino zerado. Cargas mantidas.");
 }
 
 function updateField(i, field, val) {
@@ -744,12 +775,13 @@ function formatSec(s) {
 function startRest(sec) {
   clearInterval(timerInt);
   timerSec = sec;
+  const endAt = Date.now() + sec * 1000; // hora real: continua certo com a tela bloqueada
   const el = document.getElementById("timerVal");
   el.classList.remove("hot");
   el.textContent = formatSec(timerSec);
 
   timerInt = setInterval(() => {
-    timerSec--;
+    timerSec = Math.ceil((endAt - Date.now()) / 1000);
     if (timerSec <= 0) {
       clearInterval(timerInt);
       el.textContent = "00:00";
@@ -760,7 +792,7 @@ function startRest(sec) {
     } else {
       el.textContent = formatSec(timerSec);
     }
-  }, 1000);
+  }, 250);
 }
 
 function stopRest() {
@@ -779,7 +811,7 @@ function showToast(msg) {
 
 function copyCheckin() {
   const w = WORKOUTS[curIdx];
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date().toLocaleDateString("sv-SE");
   const lines = [`**Check-in ${w.short} (${w.sub}) — ${today}**`];
 
   w.items.forEach((ex, i) => {
@@ -814,6 +846,10 @@ function copyCheckin() {
 
 renderChapters();
 renderList();
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
 </script>
 </body>
 </html>
